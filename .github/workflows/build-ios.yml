@@ -140,9 +140,10 @@ jobs:
           APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
           DEV_PROFILE: ${{ secrets.DEV_PROFILE }}
         run: |
-          mkdir -p ${{ runner.temp }}/codesigning
-          echo "${APPLE_DEV_CERT}" | base64 -d > ${{ runner.temp }}/codesigning/DevCert.p12
-          echo "${DEV_PROFILE}" | base64 -d > ${{ runner.temp }}/codesigning/Development.mobileprovision
+          mkdir -p ${{ runner.temp }}/codesigning/profiles
+          mkdir -p ${{ runner.temp }}/codesigning/certs/development
+          echo "${APPLE_DEV_CERT}" | base64 -d > ${{ runner.temp }}/codesigning/certs/development/DevCert.p12
+          echo "${DEV_PROFILE}" | base64 -d > ${{ runner.temp }}/codesigning/profiles/Development.mobileprovision
           echo "CODESIGNING_PATH=${{ runner.temp }}/codesigning" >> $GITHUB_OUTPUT
 
       # ──────────────────────────────────────────────────────────────
