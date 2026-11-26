@@ -1,6 +1,6 @@
-# OwpenGram iOS - Build Your Own IPA
+# OwpenGram iOS - Build Your Own IPA (Free Apple ID)
 
-This directory contains all the patches and GitHub Actions workflow needed to build an OwpenGram iOS client (IPA) from the Telegram-iOS source code.
+This directory contains all the patches and GitHub Actions workflow needed to build an OwpenGram iOS client (IPA) from the Telegram-iOS source code using a **free Apple ID** (no $99/year Developer Program required).
 
 ## 📁 Structure
 
@@ -17,48 +17,68 @@ owpengram-ios-patches/
 └── README.md                       # This file
 ```
 
-## 🚀 Quick Start: Build IPA via GitHub Actions
+---
+
+## 🚀 Quick Start: Build IPA via GitHub Actions (FREE)
+
+### ⚠️ Free Apple ID Limitations
+- **IPA expires in 7 days** — must reinstall/re-sign weekly
+- **Max 3 apps** per Apple ID
+- **No TestFlight / App Store distribution**
+- **Only for personal devices** (not for sharing)
 
 ### 1. Fork this repository
-
 Fork this repo to your GitHub account.
 
-### 2. Add Required Secrets
+### 2. Get Telegram API Credentials
+1. Go to https://my.telegram.org/apps
+2. Log in with your Telegram account
+3. Create new application → get `api_id` (number) and `api_hash` (string)
 
-Go to **Settings → Secrets and variables → Actions** and add:
+### 3. Create App-Specific Password for Apple ID
+1. Go to https://appleid.apple.com → Sign in
+2. **Security** → **App-Specific Passwords** → **Generate Password**
+3. Label: `GitHub Actions`
+4. Copy the password (format: `xxxx-xxxx-xxxx-xxxx`)
 
-| Secret | Description |
-|--------|-------------|
-| `TELEGRAM_API_ID` | Get from https://my.telegram.org/apps |
-| `TELEGRAM_API_HASH` | Get from https://my.telegram.org/apps |
-| `APPLE_TEAM_ID` | Your Apple Developer Team ID (from Keychain Access) |
-| `APPLE_DISTRIBUTION_CERT` | Base64-encoded .p12 distribution certificate |
-| `APPLE_DISTRIBUTION_CERT_PASSWORD` | Password for the .p12 certificate |
-| `APP_STORE_PROFILE` | Base64-encoded App Store provisioning profile |
-| `DEVELOPMENT_PROFILE` | Base64-encoded Development provisioning profile |
+### 4. Add Required Secrets (only 4!)
+Go to **Settings → Secrets and variables → Actions** → **New repository secret**:
 
-### 3. Trigger Build
+| Secret | Value | Example |
+|--------|-------|---------|
+| `TELEGRAM_API_ID` | Number from my.telegram.org | `1234567` |
+| `TELEGRAM_API_HASH` | String from my.telegram.org | `abcdef1234567890abcdef1234567890` |
+| `APPLE_ID` | Your Apple ID email | `you@gmail.com` |
+| `APPLE_ID_PASSWORD` | **App-Specific Password** (not main password!) | `abcd-efgh-ijkl-mnop` |
 
-Go to **Actions → Build OwpenGram iOS IPA → Run workflow**
+### 5. Trigger Build
+- Go to **Actions** → **Build OwpenGram iOS IPA (Free Apple ID)** → **Run workflow**
+- **Version**: `1.0.0`
+- **Build number**: `1`
+- **Configuration**: `release_arm64` (for real device)
+- Click **Run workflow**
 
-- **Version**: e.g., `1.0.0`
-- **Build number**: e.g., `1`
-- **Configuration**: `release_arm64` (for device), `debug_arm64` (for testing)
+### 6. Download IPA
+- Wait 15-20 minutes
+- **Actions** → latest run → **Artifacts** → `OwpenGram-iOS-release_arm64` → Download `.zip` → extract `.ipa`
 
-### 4. Download IPA
+### 7. Install on iPhone
+- **AltStore** (recommended): Install AltStore on iPhone → `+` → select IPA
+- **Sideloadly**: Connect iPhone → drag IPA → Start
+- **Xcode**: Window → Devices → `+` → select IPA
 
-Once the build completes (10-20 minutes), download the IPA from **Artifacts**.
+> ⚠️ **After 7 days**: App stops opening. Re-run workflow → download new IPA → reinstall.
 
-## 🔧 Local Development
+---
+
+## 🔧 Local Development (macOS only)
 
 ### Prerequisites
-
 - macOS 14+ with Xcode 16+
-- Apple Developer Account ($99/year)
+- **Free Apple ID** (no $99 needed)
 - Telegram API credentials (https://my.telegram.org/apps)
 
 ### Apply Patches Locally
-
 ```bash
 # Clone Telegram-iOS
 git clone --recursive -j8 https://github.com/TelegramMessenger/Telegram-iOS.git
@@ -71,26 +91,30 @@ cd Telegram-iOS
 nano build-system/owpengram-configuration.json
 ```
 
-### Build Locally
-
+### Build Locally with Free Apple ID
 ```bash
 # Generate Xcode project
 python3 build-system/Make/Make.py \
   --cacheDir="$HOME/telegram-bazel-cache" \
   generateProject \
   --configurationPath=build-system/owpengram-configuration.json \
-  --xcodeManagedCodesigning
+  --xcodeManagedCodesigning \
+  --appleId="your@email.com" \
+  --appleIdPassword="xxxx-xxxx-xxxx-xxxx"
 
 # Build IPA
 python3 build-system/Make/Make.py \
   --cacheDir="$HOME/telegram-bazel-cache" \
   build \
   --configurationPath=build-system/owpengram-configuration.json \
-  --codesigningInformationPath=/path/to/profiles \
   --buildNumber=1 \
   --configuration=release_arm64 \
-  --xcodeManagedCodesigning
+  --xcodeManagedCodesigning \
+  --appleId="your@email.com" \
+  --appleIdPassword="xxxx-xxxx-xxxx-xxxx"
 ```
+
+---
 
 ## 📱 What Gets Modified
 
@@ -126,43 +150,23 @@ The `MTProtoIntegration.swift` provides:
 - `mtproto-engine/Source/Telegram/Td.cpp` - pass server config on client creation
 - Add Swift/ObjC bridge to call `OwpenGramMTProtoProvider.shared.currentServerConfig()`
 
-## 🔐 Required Secrets for GitHub Actions
-
-### Generate Certificates & Profiles
-
-1. **Distribution Certificate** (.p12):
-   - Xcode → Preferences → Accounts → Manage Certificates → +
-   - Export as .p12, then: `base64 -i Cert.p12 -o cert.txt`
-
-2. **App Store Provisioning Profile**:
-   - Apple Developer → Certificates, Identifiers & Profiles → Profiles
-   - Download `.mobileprovision`, then: `base64 -i profile.mobileprovision -o profile.txt`
-
-3. **Development Provisioning Profile** (for testing):
-   - Same process, but for Development profile
-
-### Add to GitHub Secrets
-
-```
-Settings → Secrets and variables → Actions → New repository secret
-```
+---
 
 ## 🎨 Customization
 
 ### App Icons
-
 Replace `Telegram/Resources/Assets.xcassets/AppIcon.appiconset/` with your OwpenGram icons.
 
 ### App Name
-
 Update in configuration:
 ```json
 "bundle_id": "org.yourid.OwpenGram"
 ```
 
 ### Colors/Branding
-
 Modify `ServerSelectViewController.swift` and `AddServerViewController.swift` for custom colors.
+
+---
 
 ## 📋 TODO for Complete Build
 
@@ -173,6 +177,8 @@ Modify `ServerSelectViewController.swift` and `AddServerViewController.swift` fo
 - [ ] **Settings Integration**: Add "Servers" to Telegram Settings
 - [ ] **Push Notifications**: APNs integration for custom servers
 - [ ] **Keychain**: Secure storage for server credentials
+
+---
 
 ## 🐛 Troubleshooting
 
@@ -185,13 +191,41 @@ python3 build-system/Make/Make.py --cacheDir=... generateProject ...
 ### Bazel Version Mismatch
 Check `versions.json` for required Bazel version, update `bazelisk-version` in workflow.
 
-### Codesigning Fails
-Ensure provisioning profiles match bundle ID and certificates are valid.
+### Codesigning Fails with Free Apple ID
+- Ensure App-Specific Password is correct (not main password)
+- Check Apple ID has 2FA enabled
+- Try `--appleIdPassword` without special characters if issues
+
+### "Maximum number of apps reached" (Free tier limit)
+- Free Apple ID: max 3 apps per 7 days
+- Wait for old apps to expire or revoke in Xcode → Preferences → Accounts
 
 ### Submodule Issues
 ```bash
 git submodule update --init --recursive
 ```
+
+### IPA won't install on iPhone
+- Trust developer: Settings → General → VPN & Device Management → Your Apple ID → Trust
+- Ensure iPhone is unlocked during install
+- Try AltStore instead of Sideloadly
+
+---
+
+## 💰 Upgrade Path: Free → Paid Developer Program ($99/year)
+
+| Feature | Free Apple ID | Paid Developer Program |
+|---------|---------------|------------------------|
+| IPA validity | 7 days | 1 year (Ad Hoc) / Forever (App Store) |
+| Apps per account | 3 | Unlimited |
+| TestFlight | ❌ | ✅ |
+| App Store | ❌ | ✅ |
+| Push notifications | Limited | Full |
+| Multiple devices | Manual re-sign | Provisioning profile |
+
+**To upgrade**: Change workflow to use `APPLE_TEAM_ID`, `APPLE_DISTRIBUTION_CERT`, `DEVELOPMENT_PROFILE` secrets (see git history for previous workflow version).
+
+---
 
 ## 📄 License
 
@@ -203,3 +237,4 @@ Apache-2.0 (same as Telegram-iOS and OwpenGram Server)
 - [Telegram-iOS](https://github.com/TelegramMessenger/Telegram-iOS)
 - [OwpenGram Android](https://github.com/owpengram/owpengram-android-client)
 - [MTProto Documentation](https://core.telegram.org/mtproto)
+- [Apple ID App-Specific Passwords](https://support.apple.com/en-us/HT204397)
