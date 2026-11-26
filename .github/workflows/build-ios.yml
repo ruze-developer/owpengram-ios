@@ -117,9 +117,9 @@ jobs:
             "bundle_id": "org.${IDENTIFIER}.OwpenGram",
             "api_id": "${TELEGRAM_API_ID}",
             "api_hash": "${TELEGRAM_API_HASH}",
-            "team_id": "",                    # Will be read from provisioning profile
-            "is_internal_build": "true",      # INTERNAL build (not App Store)
-            "is_appstore_build": "false",     # NOT App Store build
+            "team_id": "",
+            "is_internal_build": "true",
+            "is_appstore_build": "false",
             "appstore_id": "0",
             "app_specific_url_scheme": "owpengram",
             "premium_iap_product_id": "",
