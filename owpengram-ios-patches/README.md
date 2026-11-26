@@ -22,10 +22,10 @@ owpengram-ios-patches/
 ## 🚀 Quick Start: Build IPA via GitHub Actions (FREE)
 
 ### ⚠️ Free Apple ID Limitations
-- **IPA expires in 7 days** — must reinstall/re-sign weekly
-- **Max 3 apps** per Apple ID
+- **Development provisioning profile** — valid **1 year**, install on **your devices only** (max 100)
 - **No TestFlight / App Store distribution**
-- **Only for personal devices** (not for sharing)
+- **No Ad Hoc / Enterprise distribution**
+- **Requires one-time setup on a Mac** to create certificates
 
 ### 1. Fork this repository
 Fork this repo to your GitHub account.
@@ -35,39 +35,55 @@ Fork this repo to your GitHub account.
 2. Log in with your Telegram account
 3. Create new application → get `api_id` (number) and `api_hash` (string)
 
-### 3. Create App-Specific Password for Apple ID
-1. Go to https://appleid.apple.com → Sign in
-2. **Security** → **App-Specific Passwords** → **Generate Password**
-3. Label: `GitHub Actions`
-4. Copy the password (format: `xxxx-xxxx-xxxx-xxxx`)
+### 3. **One-time setup on a Mac** (create Development cert + profile)
 
-### 4. Add Required Secrets (only 4!)
+> **You only need to do this ONCE.** After that, the GitHub workflow runs automatically.
+
+On a Mac with Xcode:
+```bash
+# 1. Open Xcode → Preferences → Accounts → Add your Apple ID
+# 2. Manage Certificates → + → Apple Development
+# 3. Right-click the certificate → Export → DevCert.p12 (set password)
+# 4. Apple Developer Portal → Certificates, Identifiers & Profiles → Profiles
+# 5. + → iOS App Development → Select your Bundle ID (will be generated randomly)
+# 6. Select your Development certificate → Select your devices → Generate
+# 6. Download → Development.mobileprovision
+```
+
+### 4. Convert to base64 (on Mac):
+```bash
+base64 -i DevCert.p12 -o cert.txt              # Copy content → APPLE_DEV_CERT
+base64 -i Development.mobileprovision -o profile.txt  # Copy content → DEV_PROFILE
+```
+
+### 5. Add Required Secrets (4 secrets)
 Go to **Settings → Secrets and variables → Actions** → **New repository secret**:
 
 | Secret | Value | Example |
 |--------|-------|---------|
 | `TELEGRAM_API_ID` | Number from my.telegram.org | `1234567` |
-| `TELEGRAM_API_HASH` | String from my.telegram.org | `abcdef1234567890abcdef1234567890` |
-| `APPLE_ID` | Your Apple ID email | `you@gmail.com` |
-| `APPLE_ID_PASSWORD` | **App-Specific Password** (not main password!) | `abcd-efgh-ijkl-mnop` |
+| `TELEGRAM_API_HASH` | String from my.telegram.org | `abcdef123456...` |
+| `APPLE_DEV_CERT` | Content of `cert.txt` (base64 .p12) | `MIIJ...` |
+| `APPLE_DEV_CERT_PASSWORD` | Password for .p12 | `mypassword123` |
+| `DEV_PROFILE` | Content of `profile.txt` (base64 .mobileprovision) | `MIIJ...` |
 
-### 5. Trigger Build
+### 6. Trigger Build
 - Go to **Actions** → **Build OwpenGram iOS IPA (Free Apple ID)** → **Run workflow**
 - **Version**: `1.0.0`
 - **Build number**: `1`
 - **Configuration**: `release_arm64` (for real device)
 - Click **Run workflow**
 
-### 6. Download IPA
+### 7. Download IPA
 - Wait 15-20 minutes
 - **Actions** → latest run → **Artifacts** → `OwpenGram-iOS-release_arm64` → Download `.zip` → extract `.ipa`
 
-### 7. Install on iPhone
+### 8. Install on iPhone
 - **AltStore** (recommended): Install AltStore on iPhone → `+` → select IPA
 - **Sideloadly**: Connect iPhone → drag IPA → Start
 - **Xcode**: Window → Devices → `+` → select IPA
 
-> ⚠️ **After 7 days**: App stops opening. Re-run workflow → download new IPA → reinstall.
+> ⚠️ **Development profile expires in 1 year** → re-run the Mac setup step to renew.
 
 ---
 
@@ -75,7 +91,7 @@ Go to **Settings → Secrets and variables → Actions** → **New repository se
 
 ### Prerequisites
 - macOS 14+ with Xcode 16+
-- **Free Apple ID** (no $99 needed)
+- **Free Apple ID** with Development certificate + profile created
 - Telegram API credentials (https://my.telegram.org/apps)
 
 ### Apply Patches Locally
@@ -91,28 +107,30 @@ cd Telegram-iOS
 nano build-system/owpengram-configuration.json
 ```
 
-### Build Locally with Free Apple ID
+### Build Locally with Development Codesigning
 ```bash
 # Generate Xcode project
 python3 build-system/Make/Make.py \
   --cacheDir="$HOME/telegram-bazel-cache" \
   generateProject \
   --configurationPath=build-system/owpengram-configuration.json \
-  --xcodeManagedCodesigning \
-  --appleId="your@email.com" \
-  --appleIdPassword="xxxx-xxxx-xxxx-xxxx"
+  --codesigningInformationPath=/path/to/codesigning/folder \
+  --gitCodesigningType=development
 
 # Build IPA
 python3 build-system/Make/Make.py \
   --cacheDir="$HOME/telegram-bazel-cache" \
   build \
   --configurationPath=build-system/owpengram-configuration.json \
+  --codesigningInformationPath=/path/to/codesigning/folder \
   --buildNumber=1 \
   --configuration=release_arm64 \
-  --xcodeManagedCodesigning \
-  --appleId="your@email.com" \
-  --appleIdPassword="xxxx-xxxx-xxxx-xxxx"
+  --gitCodesigningType=development
 ```
+
+> The `codesigning` folder should contain:
+> - `DevCert.p12` — exported Development certificate
+> - `Development.mobileprovision` — downloaded Development profile
 
 ---
 
@@ -191,14 +209,14 @@ python3 build-system/Make/Make.py --cacheDir=... generateProject ...
 ### Bazel Version Mismatch
 Check `versions.json` for required Bazel version, update `bazelisk-version` in workflow.
 
-### Codesigning Fails with Free Apple ID
-- Ensure App-Specific Password is correct (not main password)
-- Check Apple ID has 2FA enabled
-- Try `--appleIdPassword` without special characters if issues
+### Codesigning Fails
+- Ensure `DevCert.p12` password matches `APPLE_DEV_CERT_PASSWORD`
+- Ensure `Development.mobileprovision` matches the bundle ID pattern (will be auto-generated)
+- Check that the profile includes your test devices
 
 ### "Maximum number of apps reached" (Free tier limit)
-- Free Apple ID: max 3 apps per 7 days
-- Wait for old apps to expire or revoke in Xcode → Preferences → Accounts
+- Free Apple ID: max 3 apps per 7 days for automatic signing
+- With Development profile: no limit (uses explicit profile)
 
 ### Submodule Issues
 ```bash
@@ -209,21 +227,27 @@ git submodule update --init --recursive
 - Trust developer: Settings → General → VPN & Device Management → Your Apple ID → Trust
 - Ensure iPhone is unlocked during install
 - Try AltStore instead of Sideloadly
+- Ensure device UDID is in the Development provisioning profile
+
+### Provisioning Profile Expired (1 year)
+- Re-run the Mac setup step (Xcode → Manage Certificates → renew / Apple Developer → renew profile)
+- Re-export .p12 and .mobileprovision
+- Update GitHub secrets with new base64 values
 
 ---
 
 ## 💰 Upgrade Path: Free → Paid Developer Program ($99/year)
 
-| Feature | Free Apple ID | Paid Developer Program |
-|---------|---------------|------------------------|
-| IPA validity | 7 days | 1 year (Ad Hoc) / Forever (App Store) |
-| Apps per account | 3 | Unlimited |
+| Feature | Free Apple ID (Development) | Paid Developer Program |
+|---------|----------------------------|------------------------|
+| IPA validity | 1 year (Development profile) | 1 year (Ad Hoc) / Forever (App Store) |
+| Device limit | 100 devices | 100 devices (Ad Hoc) / Unlimited (App Store) |
 | TestFlight | ❌ | ✅ |
 | App Store | ❌ | ✅ |
-| Push notifications | Limited | Full |
-| Multiple devices | Manual re-sign | Provisioning profile |
+| Push notifications | Development only | Full (Production) |
+| Distribution | Personal devices only | Ad Hoc / Enterprise / App Store |
 
-**To upgrade**: Change workflow to use `APPLE_TEAM_ID`, `APPLE_DISTRIBUTION_CERT`, `DEVELOPMENT_PROFILE` secrets (see git history for previous workflow version).
+**To upgrade**: Change workflow to use `APPLE_DISTRIBUTION_CERT`, `APP_STORE_PROFILE` secrets and `--gitCodesigningType=appstore`.
 
 ---
 
@@ -237,4 +261,5 @@ Apache-2.0 (same as Telegram-iOS and OwpenGram Server)
 - [Telegram-iOS](https://github.com/TelegramMessenger/Telegram-iOS)
 - [OwpenGram Android](https://github.com/owpengram/owpengram-android-client)
 - [MTProto Documentation](https://core.telegram.org/mtproto)
-- [Apple ID App-Specific Passwords](https://support.apple.com/en-us/HT204397)
+- [Apple Developer: Create Development Certificate](https://developer.apple.com/account/resources/certificates/add)
+- [Apple Developer: Create Development Profile](https://developer.apple.com/account/resources/profiles/add)

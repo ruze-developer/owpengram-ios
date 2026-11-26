@@ -34,7 +34,6 @@ permissions:
 env:
   XCODE_VERSION: "16.2"
   MACOS_VERSION: "15"
-  # Use fixed temp path instead of runner.temp context
   BAZEL_CACHE_DIR: /tmp/telegram-bazel-cache
 
 jobs:
@@ -102,7 +101,7 @@ jobs:
           owpengram-patches/owpengram-ios-patches/apply-patches.sh .
 
       # ──────────────────────────────────────────────────────────────
-      # 6. Generate OwpenGram configuration (FREE Apple ID)
+      # 6. Generate OwpenGram configuration (FREE Apple ID - Development)
       # ──────────────────────────────────────────────────────────────
       - name: Generate OwpenGram configuration
         id: config
@@ -118,7 +117,7 @@ jobs:
             "bundle_id": "org.${IDENTIFIER}.OwpenGram",
             "api_id": "${TELEGRAM_API_ID}",
             "api_hash": "${TELEGRAM_API_HASH}",
-            "team_id": "",                    # EMPTY for free Apple ID
+            "team_id": "",                    # Will be read from provisioning profile
             "is_internal_build": "true",      # INTERNAL build (not App Store)
             "is_appstore_build": "false",     # NOT App Store build
             "appstore_id": "0",
@@ -133,28 +132,37 @@ jobs:
           cat build-system/owpengram-configuration.json
 
       # ──────────────────────────────────────────────────────────────
-      # 7. Build IPA with FREE Apple ID auto-signing
+      # 7. Setup codesigning (Development cert + profile from free Apple ID)
       # ──────────────────────────────────────────────────────────────
-      - name: Build IPA (Free Apple ID)
+      - name: Setup Development codesigning
         env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_DEV_CERT: ${{ secrets.APPLE_DEV_CERT }}
+          APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
+          DEV_PROFILE: ${{ secrets.DEV_PROFILE }}
         run: |
-          # Xcode managed codesigning with free Apple ID
-          # --xcodeManagedCodesigning enables automatic signing
-          # --appleId and --appleIdPassword provide credentials
+          mkdir -p ${{ runner.temp }}/codesigning
+          echo "${APPLE_DEV_CERT}" | base64 -d > ${{ runner.temp }}/codesigning/DevCert.p12
+          echo "${DEV_PROFILE}" | base64 -d > ${{ runner.temp }}/codesigning/Development.mobileprovision
+          echo "CODESIGNING_PATH=${{ runner.temp }}/codesigning" >> $GITHUB_OUTPUT
+
+      # ──────────────────────────────────────────────────────────────
+      # 8. Build IPA with Development codesigning (free Apple ID)
+      # ──────────────────────────────────────────────────────────────
+      - name: Build IPA (Development)
+        env:
+          APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
+        run: |
           python3 build-system/Make/Make.py \
             --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
             build \
             --configurationPath=${{ steps.config.outputs.CONFIG_PATH }} \
+            --codesigningInformationPath=${{ runner.temp }}/codesigning \
             --buildNumber=${{ github.event.inputs.build_number || 1 }} \
             --configuration=${{ github.event.inputs.configuration || 'release_arm64' }} \
-            --xcodeManagedCodesigning \
-            --appleId="${APPLE_ID}" \
-            --appleIdPassword="${APPLE_ID_PASSWORD}"
+            --gitCodesigningType=development
 
       # ──────────────────────────────────────────────────────────────
-      # 8. Find and upload IPA
+      # 9. Find and upload IPA
       # ──────────────────────────────────────────────────────────────
       - name: Find IPA
         id: find-ipa
@@ -176,7 +184,7 @@ jobs:
           retention-days: 30
 
       # ──────────────────────────────────────────────────────────────
-      # 9. Create Release (on tag push)
+      # 10. Create Release (on tag push)
       # ──────────────────────────────────────────────────────────────
       - name: Create Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -190,7 +198,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ──────────────────────────────────────────────────────────────
-  # 10. Test Build (for PRs) - simulator only, no Apple ID needed
+  # 11. Test Build (for PRs) - simulator only, no codesigning
   # ──────────────────────────────────────────────────────────────
   test-build:
     name: Test Build (Simulator)
