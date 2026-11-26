@@ -1,0 +1,110 @@
+# OwpenGram iOS - AppDelegate Integration
+# Apply to: Telegram/AppDelegate.swift (or AppDelegate.m if ObjC)
+
+# In AppDelegate.swift, add OwpenGram initialization:
+
+import UIKit
+import OwpenGramCore // The module containing OwpenGramServer, OwpenGramServers, etc.
+
+@main
+class AppDelegate: UIResponder, UIApplicationDelegate {
+
+    var window: UIWindow?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Initialize OwpenGram
+        configureOwpenGram()
+
+        // Existing Telegram initialization...
+        // setupTelegram()
+
+        return true
+    }
+
+    private func configureOwpenGram() {
+        // Configure MTProto with selected OwpenGram server
+        configureMTProtoWithOwpenGram()
+
+        // Register URL scheme handler
+        // owpengram://addserver?host=example.com&port=2398&name=MyServer
+    }
+
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        // Handle OwpenGram deep links
+        if handleOwpenGramDeepLink(url) {
+            return true
+        }
+
+        // Handle existing Telegram deep links...
+        return false
+    }
+
+    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
+        // Handle Universal Links
+        if let url = userActivity.webpageURL, handleOwpenGramDeepLink(url) {
+            return true
+        }
+        return false
+    }
+}
+
+# In SceneDelegate.swift (if using scenes):
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+
+        window = UIWindow(windowScene: windowScene)
+
+        // Check if server is selected
+        if OwpenGramServers.shared.selectedServer == nil {
+            // Show server selection
+            let serverSelectVC = ServerSelectViewController()
+            serverSelectVC.delegate = self
+            let nav = UINavigationController(rootViewController: serverSelectVC)
+            window?.rootViewController = nav
+        } else {
+            // Show main Telegram UI
+            // setupMainInterface()
+        }
+
+        window?.makeKeyAndVisible()
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            _ = handleOwpenGramDeepLink(context.url)
+        }
+    }
+}
+
+# ServerSelectViewControllerDelegate implementation in SceneDelegate:
+
+extension SceneDelegate: ServerSelectViewControllerDelegate {
+    func serverSelectViewController(_ controller: ServerSelectViewController, didSelect server: OwpenGramServer) {
+        // Save selection and launch main app
+        OwpenGramServers.shared.selectServer(server)
+
+        // Reconfigure MTProto with new server
+        configureMTProtoWithOwpenGram()
+
+        // Launch main Telegram interface
+        // setupMainInterface()
+    }
+
+    func serverSelectViewControllerDidRequestAddServer(_ controller: ServerSelectViewController) {
+        let addVC = AddServerViewController()
+        addVC.delegate = self
+        let nav = UINavigationController(rootViewController: addVC)
+        controller.present(nav, animated: true)
+    }
+}
+
+extension SceneDelegate: AddServerViewControllerDelegate {
+    func addServerViewController(_ controller: AddServerViewController, didSave server: OwpenGramServer) {
+        // Server saved, user can now select it from the list
+    }
+}

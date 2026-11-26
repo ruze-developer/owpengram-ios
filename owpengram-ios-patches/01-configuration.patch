@@ -1,0 +1,26 @@
+# OwpenGram iOS - Configuration Changes
+# Apply to: build-system/template_minimal_development_configuration.json
+# And create: build-system/owpengram-configuration.json
+
+# In template_minimal_development_configuration.json, change:
+{
+    "bundle_id": "org.{! a random string !}.OwpenGram",
+    "api_id": "{! get one at https://my.telegram.org/apps !}",
+    "api_hash": "{! get one at https://my.telegram.org/apps !}",
+    "team_id": "{! check README.md !}",
+    "is_internal_build": "true",
+    "is_appstore_build": "false",
+    "appstore_id": "0",
+    "app_specific_url_scheme": "owpengram",
+    "premium_iap_product_id": "",
+    "enable_siri": false,
+    "enable_icloud": false
+}
+
+# App name changes (in Info.plist or build config):
+# CFBundleDisplayName: "OwpenGram"
+# CFBundleName: "OwpenGram"
+# CFBundleIdentifier: org.yourid.OwpenGram
+
+# App icons: Replace Assets.xcassets/AppIcon.appiconset with OwpenGram icons
+# Launch screen: Update LaunchScreen.storyboard or LaunchScreen.xib
