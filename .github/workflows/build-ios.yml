@@ -32,7 +32,6 @@ permissions:
   id-token: write
 
 env:
-  BAZEL_CACHE_DIR: ${{ runner.temp }}/telegram-bazel-cache
   XCODE_VERSION: "16.2"
   MACOS_VERSION: "15"
 
@@ -41,6 +40,8 @@ jobs:
     name: Build IPA (${{ github.event.inputs.configuration || 'release_arm64' }})
     runs-on: macos-15
     timeout-minutes: 180
+    env:
+      BAZEL_CACHE_DIR: ${{ runner.temp }}/telegram-bazel-cache
 
     steps:
       # ──────────────────────────────────────────────────────────────
@@ -196,6 +197,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     if: github.event_name == 'pull_request'
+    env:
+      BAZEL_CACHE_DIR: ${{ runner.temp }}/telegram-bazel-cache
 
     steps:
       - name: Checkout Telegram-iOS
