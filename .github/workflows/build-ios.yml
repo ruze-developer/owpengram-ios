@@ -48,10 +48,10 @@ jobs:
       # 1. Checkout Telegram-iOS with submodules
       # ──────────────────────────────────────────────────────────────
       - name: Checkout Telegram-iOS
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.0
         with:
           repository: TelegramMessenger/Telegram-iOS
-          ref: main
+          ref: master
           submodules: recursive
           fetch-depth: 0
 
@@ -87,7 +87,7 @@ jobs:
       # 4. Checkout OwpenGram patches
       # ──────────────────────────────────────────────────────────────
       - name: Checkout OwpenGram patches
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.0
         with:
           repository: ${{ github.repository }}
           path: owpengram-patches
@@ -200,15 +200,15 @@ jobs:
 
     steps:
       - name: Checkout Telegram-iOS
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.0
         with:
           repository: TelegramMessenger/Telegram-iOS
-          ref: main
+          ref: master
           submodules: recursive
           fetch-depth: 0
 
       - name: Checkout OwpenGram patches
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.0
         with:
           repository: ${{ github.repository }}
           path: owpengram-patches
