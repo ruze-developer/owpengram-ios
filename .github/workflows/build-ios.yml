@@ -159,7 +159,8 @@ jobs:
             --codesigningInformationPath=${{ runner.temp }}/codesigning \
             --buildNumber=${{ github.event.inputs.build_number || 1 }} \
             --configuration=${{ github.event.inputs.configuration || 'release_arm64' }} \
-            --gitCodesigningType=development
+            --gitCodesigningType=development \
+            --overrideXcodeVersion
 
       # ──────────────────────────────────────────────────────────────
       # 9. Find and upload IPA
@@ -263,7 +264,8 @@ jobs:
             --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
             generateProject \
             --configurationPath=build-system/owpengram-test-config.json \
-            --disableProvisioningProfiles
+            --disableProvisioningProfiles \
+            --overrideXcodeVersion
 
       - name: Build for simulator
         run: |
@@ -272,4 +274,5 @@ jobs:
             build \
             --configurationPath=build-system/owpengram-test-config.json \
             --disableProvisioningProfiles \
-            --configuration=debug_x86_64
+            --configuration=debug_x86_64 \
+            --overrideXcodeVersion
