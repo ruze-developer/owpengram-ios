@@ -153,14 +153,14 @@ jobs:
           APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
         run: |
           python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
             --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
             build \
             --configurationPath=${{ steps.config.outputs.CONFIG_PATH }} \
             --codesigningInformationPath=${{ runner.temp }}/codesigning \
             --buildNumber=${{ github.event.inputs.build_number || 1 }} \
             --configuration=${{ github.event.inputs.configuration || 'release_arm64' }} \
-            --gitCodesigningType=development \
-            --overrideXcodeVersion
+            --gitCodesigningType=development
 
       # ──────────────────────────────────────────────────────────────
       # 9. Find and upload IPA
@@ -261,18 +261,18 @@ jobs:
       - name: Generate Xcode project (simulator)
         run: |
           python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
             --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
             generateProject \
             --configurationPath=build-system/owpengram-test-config.json \
-            --disableProvisioningProfiles \
-            --overrideXcodeVersion
+            --disableProvisioningProfiles
 
       - name: Build for simulator
         run: |
           python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
             --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
             build \
             --configurationPath=build-system/owpengram-test-config.json \
             --disableProvisioningProfiles \
-            --configuration=debug_x86_64 \
-            --overrideXcodeVersion
+            --configuration=debug_x86_64
