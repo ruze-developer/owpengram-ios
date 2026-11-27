@@ -108,13 +108,26 @@ jobs:
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          DEV_PROFILE: ${{ secrets.DEV_PROFILE }}
         run: |
-          # Generate random identifier for bundle ID (unique per build)
-          IDENTIFIER=$(openssl rand -hex 8)
+          # Extract Bundle ID from provisioning profile
+          mkdir -p ${{ runner.temp }}/profile
+          echo "${DEV_PROFILE}" | base64 -d > ${{ runner.temp }}/profile/Development.mobileprovision
+
+          # Parse Bundle ID from profile (application-identifier = TEAM_ID.BUNDLE_ID)
+          BUNDLE_ID=$(openssl smime -inform der -verify -noverify -in ${{ runner.temp }}/profile/Development.mobileprovision 2>/dev/null | \
+            grep -A1 "application-identifier" | tail -1 | sed -E 's/.*<string>([^<]+)<\/string>.*/\1/' | cut -d. -f2-)
+
+          if [ -z "$BUNDLE_ID" ]; then
+            echo "Failed to extract Bundle ID from provisioning profile"
+            exit 1
+          fi
+
+          echo "Using Bundle ID from profile: $BUNDLE_ID"
 
           cat > build-system/owpengram-configuration.json <<EOF
           {
-            "bundle_id": "org.${IDENTIFIER}.OwpenGram",
+            "bundle_id": "${BUNDLE_ID}",
             "api_id": "${TELEGRAM_API_ID}",
             "api_hash": "${TELEGRAM_API_HASH}",
             "team_id": "",
@@ -138,12 +151,12 @@ jobs:
         env:
           APPLE_DEV_CERT: ${{ secrets.APPLE_DEV_CERT }}
           APPLE_DEV_CERT_PASSWORD: ${{ secrets.APPLE_DEV_CERT_PASSWORD }}
-          DEV_PROFILE: ${{ secrets.DEV_PROFILE }}
         run: |
           mkdir -p ${{ runner.temp }}/codesigning/profiles
           mkdir -p ${{ runner.temp }}/codesigning/certs/development
           echo "${APPLE_DEV_CERT}" | base64 -d > ${{ runner.temp }}/codesigning/certs/development/DevCert.p12
-          echo "${DEV_PROFILE}" | base64 -d > ${{ runner.temp }}/codesigning/profiles/Development.mobileprovision
+          # Copy profile from config step (already decoded)
+          cp ${{ runner.temp }}/profile/Development.mobileprovision ${{ runner.temp }}/codesigning/profiles/Development.mobileprovision
           echo "CODESIGNING_PATH=${{ runner.temp }}/codesigning" >> $GITHUB_OUTPUT
 
       # ──────────────────────────────────────────────────────────────
