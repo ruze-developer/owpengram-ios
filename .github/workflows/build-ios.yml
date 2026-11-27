@@ -215,10 +215,14 @@ jobs:
       # Check if certificates are available (skip gracefully if not)
       # ──────────────────────────────────────────────────────────────
       - name: Check for certificates
-        if: ${{ secrets.APPLE_DEV_CERT == '' || secrets.DEV_PROFILE == '' }}
         run: |
-          echo "::notice::Skipping IPA build - no certificates configured"
-          echo "SKIP_IPA=true" >> $GITHUB_ENV
+          # Check if secrets exist and are non-empty
+          if [ -z "${{ secrets.APPLE_DEV_CERT }}" ] || [ -z "${{ secrets.DEV_PROFILE }}" ]; then
+            echo "::notice::Skipping IPA build - no certificates configured"
+            echo "SKIP_IPA=true" >> $GITHUB_ENV
+          else
+            echo "SKIP_IPA=false" >> $GITHUB_ENV
+          fi
 
       - name: Skip IPA build if no certificates
         if: ${{ env.SKIP_IPA == 'true' }}
