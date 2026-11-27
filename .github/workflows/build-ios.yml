@@ -209,10 +209,23 @@ jobs:
     name: Build IPA (${{ github.event.inputs.configuration || 'release_arm64' }})
     runs-on: macos-15
     timeout-minutes: 180
-    # Only run if secrets are available (skip if no certs)
-    if: ${{ secrets.APPLE_DEV_CERT != '' && secrets.DEV_PROFILE != '' }}
 
     steps:
+      # ──────────────────────────────────────────────────────────────
+      # Check if certificates are available (skip gracefully if not)
+      # ──────────────────────────────────────────────────────────────
+      - name: Check for certificates
+        if: ${{ secrets.APPLE_DEV_CERT == '' || secrets.DEV_PROFILE == '' }}
+        run: |
+          echo "::notice::Skipping IPA build - no certificates configured"
+          echo "SKIP_IPA=true" >> $GITHUB_ENV
+
+      - name: Skip IPA build if no certificates
+        if: ${{ env.SKIP_IPA == 'true' }}
+        run: |
+          echo "IPA build skipped"
+          exit 0
+
       # ──────────────────────────────────────────────────────────────
       # 1. Checkout Telegram-iOS with submodules
       # ──────────────────────────────────────────────────────────────
