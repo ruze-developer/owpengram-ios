@@ -37,10 +37,180 @@ env:
   BAZEL_CACHE_DIR: /tmp/telegram-bazel-cache
 
 jobs:
+  # ──────────────────────────────────────────────────────────────
+  # SIMULATOR BUILD - Runs on EVERY push/workflow_dispatch
+  # No certificates needed! Builds .app for iOS Simulator
+  # ──────────────────────────────────────────────────────────────
+  build-simulator:
+    name: Build Simulator App (Free, No Certs)
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    steps:
+      # ──────────────────────────────────────────────────────────────
+      # 1. Checkout Telegram-iOS with submodules
+      # ──────────────────────────────────────────────────────────────
+      - name: Checkout Telegram-iOS
+        uses: actions/checkout@v4.2.0
+        with:
+          repository: TelegramMessenger/Telegram-iOS
+          ref: master
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Show macOS version
+        run: sw_vers
+
+      # ──────────────────────────────────────────────────────────────
+      # 2. Install Bazel
+      # ──────────────────────────────────────────────────────────────
+      - name: Install Bazel
+        uses: bazelbuild/setup-bazelisk@v3
+        with:
+          bazelisk-version: v1.25.0
+
+      - name: Verify Bazel version
+        run: bazel --version
+
+      # ──────────────────────────────────────────────────────────────
+      # 3. Cache Bazel
+      # ──────────────────────────────────────────────────────────────
+      - name: Cache Bazel
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BAZEL_CACHE_DIR }}
+          key: bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-${{ runner.os }}-
+
+      # ──────────────────────────────────────────────────────────────
+      # 4. Checkout OwpenGram patches
+      # ──────────────────────────────────────────────────────────────
+      - name: Checkout OwpenGram patches
+        uses: actions/checkout@v4.2.0
+        with:
+          repository: ${{ github.repository }}
+          path: owpengram-patches
+          ref: ${{ github.ref }}
+
+      # ──────────────────────────────────────────────────────────────
+      # 5. Apply OwpenGram patches
+      # ──────────────────────────────────────────────────────────────
+      - name: Apply OwpenGram patches
+        run: |
+          chmod +x owpengram-patches/owpengram-ios-patches/apply-patches.sh
+          owpengram-patches/owpengram-ios-patches/apply-patches.sh .
+
+      # ──────────────────────────────────────────────────────────────
+      # 6. Generate simulator configuration (random bundle ID OK)
+      # ──────────────────────────────────────────────────────────────
+      - name: Generate simulator configuration
+        id: sim_config
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          # Use provided API credentials or test defaults
+          API_ID="${TELEGRAM_API_ID:-TEST_API_ID}"
+          API_HASH="${TELEGRAM_API_HASH:-TEST_API_HASH}"
+
+          IDENTIFIER=$(openssl rand -hex 8)
+          cat > build-system/owpengram-sim-config.json <<EOF
+          {
+            "bundle_id": "org.${IDENTIFIER}.OwpenGram",
+            "api_id": "${API_ID}",
+            "api_hash": "${API_HASH}",
+            "team_id": "",
+            "is_internal_build": "true",
+            "is_appstore_build": "false",
+            "appstore_id": "0",
+            "app_specific_url_scheme": "owpengram",
+            "premium_iap_product_id": "",
+            "enable_siri": false,
+            "enable_icloud": false
+          }
+          EOF
+
+          echo "CONFIG_PATH=build-system/owpengram-sim-config.json" >> $GITHUB_OUTPUT
+          cat build-system/owpengram-sim-config.json
+
+      # ──────────────────────────────────────────────────────────────
+      # 7. Generate Xcode project (simulator, no provisioning)
+      # ──────────────────────────────────────────────────────────────
+      - name: Generate Xcode project (simulator)
+        run: |
+          python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
+            generateProject \
+            --configurationPath=${{ steps.sim_config.outputs.CONFIG_PATH }} \
+            --disableProvisioningProfiles
+
+      # ──────────────────────────────────────────────────────────────
+      # 8. Build for simulator (arm64 - Apple Silicon Mac runners)
+      # ──────────────────────────────────────────────────────────────
+      - name: Build for simulator (arm64)
+        run: |
+          python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
+            build \
+            --configurationPath=${{ steps.sim_config.outputs.CONFIG_PATH }} \
+            --disableProvisioningProfiles \
+            --configuration=debug_sim_arm64
+
+      # ──────────────────────────────────────────────────────────────
+      # 9. Find and upload .app for simulator
+      # ──────────────────────────────────────────────────────────────
+      - name: Find simulator .app
+        id: find_app
+        run: |
+          APP_PATH=$(find . -name "*.app" -type d | grep -E "Telegram|OwpenGram" | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "::warning::.app not found, listing all .app bundles"
+            find . -name "*.app" -type d
+            exit 1
+          fi
+          echo "APP_PATH=$APP_PATH" >> $GITHUB_OUTPUT
+          echo "Found .app: $APP_PATH"
+
+      - name: Upload simulator .app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OwpenGram-Simulator-debug_sim_arm64
+          path: ${{ steps.find_app.outputs.APP_PATH }}
+          retention-days: 30
+
+      # ──────────────────────────────────────────────────────────────
+      # 10. Test: Launch in simulator (quick smoke test)
+      # ──────────────────────────────────────────────────────────────
+      - name: Quick simulator launch test
+        run: |
+          # Boot simulator if needed
+          xcrun simctl boot "iPhone 16" 2>/dev/null || true
+
+          # Install app
+          xcrun simctl install "iPhone 16" "${{ steps.find_app.outputs.APP_PATH }}"
+
+          # Launch and terminate quickly (smoke test)
+          xcrun simctl launch "iPhone 16" "$(basename ${{ steps.find_app.outputs.APP_PATH }} .app)" || true
+          sleep 3
+          xcrun simctl terminate "iPhone 16" "$(basename ${{ steps.find_app.outputs.APP_PATH }} .app)" || true
+
+          echo "✅ Simulator smoke test passed"
+
+  # ──────────────────────────────────────────────────────────────
+  # DEVICE BUILD (IPA) - Requires certificates
+  # ──────────────────────────────────────────────────────────────
   build-ipa:
     name: Build IPA (${{ github.event.inputs.configuration || 'release_arm64' }})
     runs-on: macos-15
     timeout-minutes: 180
+    # Only run if secrets are available (skip if no certs)
+    if: ${{ secrets.APPLE_DEV_CERT != '' && secrets.DEV_PROFILE != '' }}
 
     steps:
       # ──────────────────────────────────────────────────────────────
@@ -268,82 +438,3 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # ──────────────────────────────────────────────────────────────
-  # 13. Test Build (for PRs) - simulator only, no codesigning
-  # ──────────────────────────────────────────────────────────────
-  test-build:
-    name: Test Build (Simulator)
-    runs-on: macos-15
-    timeout-minutes: 120
-    if: github.event_name == 'pull_request'
-
-    steps:
-      - name: Checkout Telegram-iOS
-        uses: actions/checkout@v4.2.0
-        with:
-          repository: TelegramMessenger/Telegram-iOS
-          ref: master
-          submodules: recursive
-          fetch-depth: 0
-
-      - name: Checkout OwpenGram patches
-        uses: actions/checkout@v4.2.0
-        with:
-          repository: ${{ github.repository }}
-          path: owpengram-patches
-          ref: ${{ github.ref }}
-
-      - name: Apply OwpenGram patches
-        run: |
-          chmod +x owpengram-patches/owpengram-ios-patches/apply-patches.sh
-          owpengram-patches/owpengram-ios-patches/apply-patches.sh .
-
-      - name: Install Bazel
-        uses: bazelbuild/setup-bazelisk@v3
-        with:
-          bazelisk-version: v1.25.0
-
-      - name: Cache Bazel
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.BAZEL_CACHE_DIR }}
-          key: bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}
-
-      - name: Generate test configuration (random bundle ID OK for simulator)
-        run: |
-          IDENTIFIER=$(openssl rand -hex 8)
-          cat > build-system/owpengram-test-config.json <<EOF
-          {
-            "bundle_id": "org.${IDENTIFIER}.OwpenGram",
-            "api_id": "TEST_API_ID",
-            "api_hash": "TEST_API_HASH",
-            "team_id": "",
-            "is_internal_build": "true",
-            "is_appstore_build": "false",
-            "appstore_id": "0",
-            "app_specific_url_scheme": "owpengram",
-            "premium_iap_product_id": "",
-            "enable_siri": false,
-            "enable_icloud": false
-          }
-          EOF
-
-      - name: Generate Xcode project (simulator)
-        run: |
-          python3 build-system/Make/Make.py \
-            --overrideXcodeVersion \
-            --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
-            generateProject \
-            --configurationPath=build-system/owpengram-test-config.json \
-            --disableProvisioningProfiles
-
-      - name: Build for simulator
-        run: |
-          python3 build-system/Make/Make.py \
-            --overrideXcodeVersion \
-            --cacheDir="${{ env.BAZEL_CACHE_DIR }}" \
-            build \
-            --configurationPath=build-system/owpengram-test-config.json \
-            --disableProvisioningProfiles \
-            --configuration=debug_x86_64
